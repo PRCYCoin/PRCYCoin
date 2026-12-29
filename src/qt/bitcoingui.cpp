@@ -58,6 +58,7 @@
 #include <QTextEdit>
 #include <QToolBar>
 #include <QVBoxLayout>
+#include <QVersionNumber>
 #include <QPushButton>
 #include <QDesktopServices>
 #include <QJsonDocument>
@@ -999,18 +1000,21 @@ void BitcoinGUI::checkForUpdatesFinished(bool isClicked)
 {
     if (!gitReply->failed && gitReply->complete) {
         try {
-            QString currentVersion = QString("%1.%2.%3.%4").arg(CLIENT_VERSION_MAJOR).arg(CLIENT_VERSION_MINOR).arg(CLIENT_VERSION_REVISION).arg(CLIENT_VERSION_BUILD);
-            QString currentVersionStripped = currentVersion.replace(".", "");
+            const QVersionNumber currentVersion({CLIENT_VERSION_MAJOR, CLIENT_VERSION_MINOR, CLIENT_VERSION_REVISION, CLIENT_VERSION_BUILD});
 
             QJsonDocument response = QJsonDocument::fromJson(gitReply->response.c_str());
             const QJsonObject jsonObject = response.object();
             QString gitStrVersion = jsonObject["tag_name"].toString();
-            QString gitStrVersionStripped = gitStrVersion.replace(".", "");
+            if (gitStrVersion.startsWith("v", Qt::CaseInsensitive)) {
+                gitStrVersion.remove(0, 1);
+            }
+            // Compare numerically, component by component, so that 2.1.0.21 is newer than 2.1.0.9
+            const QVersionNumber gitVersion = QVersionNumber::fromString(gitStrVersion);
 
             QString gitStrName = jsonObject["name"].toString();
             bool isMandatory = gitStrName.contains("Mandatory", Qt::CaseInsensitive);
 
-            if (gitStrVersionStripped > currentVersionStripped) {
+            if (gitVersion.normalized() > currentVersion.normalized()) {
                 LogPrintf("Check For Updates: Update Available!\n");
 
                 QString updateMessage = tr("Wallet update available.\n\nWould you like to go to the GitHub Releases page to download v") + gitStrVersion + "?";
