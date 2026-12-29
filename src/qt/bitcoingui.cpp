@@ -58,7 +58,6 @@
 #include <QTextEdit>
 #include <QToolBar>
 #include <QVBoxLayout>
-#include <QVersionNumber>
 #include <QPushButton>
 #include <QDesktopServices>
 #include <QJsonDocument>
@@ -996,11 +995,27 @@ void BitcoinGUI::checkForUpdates(bool isClicked)
     checkForUpdatesFinished(isClicked);
 }
 
+/** Compare dotted versions numerically, component by component, so that 2.1.0.21 is newer than 2.1.0.9.
+ *  Missing or non-numeric components count as 0. */
+static bool IsNewerVersion(const QString& candidate, const QString& current)
+{
+    const QStringList candidateParts = candidate.split('.');
+    const QStringList currentParts = current.split('.');
+    for (int i = 0; i < qMax(candidateParts.size(), currentParts.size()); i++) {
+        const int candidatePart = candidateParts.value(i).toInt();
+        const int currentPart = currentParts.value(i).toInt();
+        if (candidatePart != currentPart) {
+            return candidatePart > currentPart;
+        }
+    }
+    return false;
+}
+
 void BitcoinGUI::checkForUpdatesFinished(bool isClicked)
 {
     if (!gitReply->failed && gitReply->complete) {
         try {
-            const QVersionNumber currentVersion({CLIENT_VERSION_MAJOR, CLIENT_VERSION_MINOR, CLIENT_VERSION_REVISION, CLIENT_VERSION_BUILD});
+            const QString currentVersion = QString("%1.%2.%3.%4").arg(CLIENT_VERSION_MAJOR).arg(CLIENT_VERSION_MINOR).arg(CLIENT_VERSION_REVISION).arg(CLIENT_VERSION_BUILD);
 
             QJsonDocument response = QJsonDocument::fromJson(gitReply->response.c_str());
             const QJsonObject jsonObject = response.object();
@@ -1008,13 +1023,11 @@ void BitcoinGUI::checkForUpdatesFinished(bool isClicked)
             if (gitStrVersion.startsWith("v", Qt::CaseInsensitive)) {
                 gitStrVersion.remove(0, 1);
             }
-            // Compare numerically, component by component, so that 2.1.0.21 is newer than 2.1.0.9
-            const QVersionNumber gitVersion = QVersionNumber::fromString(gitStrVersion);
 
             QString gitStrName = jsonObject["name"].toString();
             bool isMandatory = gitStrName.contains("Mandatory", Qt::CaseInsensitive);
 
-            if (gitVersion.normalized() > currentVersion.normalized()) {
+            if (IsNewerVersion(gitStrVersion, currentVersion)) {
                 LogPrintf("Check For Updates: Update Available!\n");
 
                 QString updateMessage = tr("Wallet update available.\n\nWould you like to go to the GitHub Releases page to download v") + gitStrVersion + "?";
